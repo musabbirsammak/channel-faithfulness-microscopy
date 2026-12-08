@@ -1,6 +1,6 @@
 # Channel Faithfulness in Multichannel Microscopy
 
-Testing whether explanation methods identify the fluorescence channel a deep learning model actually uses.
+Post-hoc explanation methods, such as gradient attributions, perturbation scores and transformer attention, are often used to identify which fluorescence channel a microscopy model relies on. This repository tests whether the channels they identify match each channel's measured effect on accuracy, and the channels whose role is known in advance.
 
 ## The problem
 
