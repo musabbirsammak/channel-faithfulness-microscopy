@@ -38,3 +38,9 @@ PLANTED = dict(
     seeds=[0] if SMOKE else [0, 1],
     epochs=1 if SMOKE else 25,
 )
+
+# Per (dataset, architecture) override of the epoch budget; early stopping is then off (best epoch kept).
+# Main results use none. The appendix check of longer training used
+#   EPOCHS_OVERRIDE = {("bbbc048", "vit"): 100}
+# (BBBC048 early-fusion ViT, seed 0: test macro-F1 0.756 after 100 epochs, against 0.68-0.73 after 40).
+EPOCHS_OVERRIDE = {}

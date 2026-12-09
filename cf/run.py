@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from . import explain, planted
-from .config import ARCHS, LOCO_SEEDS, PLANTED, RESULTS, SEEDS
+from .config import ARCHS, EPOCHS_OVERRIDE, LOCO_SEEDS, PLANTED, RESULTS, SEEDS
 from .data import available, prepare
 from .models import build
 from .train import DEV, scores, train_model
@@ -58,7 +58,7 @@ def main_grid(names):
                 if done(tag):
                     continue
                 try:
-                    model, tr = train_model(arch, d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, seed)
+                    model, tr = train_model(arch, d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, seed, epochs=EPOCHS_OVERRIDE.get((name, arch)), patience=EPOCHS_OVERRIDE.get((name, arch)))
                     rec = dict(info, arch=arch, seed=seed, condition="trained", train=tr,
                                test=scores(model, d.Xte, d.yte),
                                **explain_all(model, d, d.Xte[ev], d.yte[ev], d.Xte, d.yte, tag))
@@ -80,7 +80,7 @@ def main_grid(names):
             tag = f"{name}__{arch}__s{SEEDS[0]}__random_labels"
             if not done(tag):
                 try:
-                    model, tr = train_model(arch, d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, SEEDS[0], label_shuffle=True)
+                    model, tr = train_model(arch, d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, SEEDS[0], epochs=EPOCHS_OVERRIDE.get((name, arch)), patience=EPOCHS_OVERRIDE.get((name, arch)), label_shuffle=True)
                     errors = {}
                     sh, _ = explain.attribution_importance(model, d.Xte[ev], d.yte[ev], errors)
                     write(tag, dict(info, arch=arch, seed=SEEDS[0], condition="random_labels", train=tr,

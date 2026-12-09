@@ -32,12 +32,13 @@ def scores(model, X, y):
     return {"f1_macro": float(f1_score(y.numpy(), p, average="macro")), "accuracy": float(accuracy_score(y.numpy(), p))}
 
 
-def train_model(arch, Xtr, ytr, Xva, yva, n_classes, seed, epochs=None, label_shuffle=False):
+def train_model(arch, Xtr, ytr, Xva, yva, n_classes, seed, epochs=None, label_shuffle=False, patience=None):
     torch.manual_seed(seed); np.random.seed(seed)
     C, S = Xtr.shape[1], Xtr.shape[-1]
     model = build(arch, C, S, n_classes, TRAIN["pretrained_resnet"]).to(DEV)
     if label_shuffle:
         ytr = ytr[torch.randperm(len(ytr), generator=torch.Generator().manual_seed(seed))]
+        yva = yva[torch.randperm(len(yva), generator=torch.Generator().manual_seed(seed + 1))]  # no real labels in epoch choice
     epochs = epochs or TRAIN["epochs"]
     bs = TRAIN["batch"]
     steps = max(1, math.ceil(len(Xtr) / bs))
@@ -69,7 +70,7 @@ def train_model(arch, Xtr, ytr, Xva, yva, n_classes, seed, epochs=None, label_sh
             best, best_state, bad = va, copy.deepcopy(model.state_dict()), 0
         else:
             bad += 1
-            if bad >= TRAIN["patience"]:
+            if bad >= (patience or TRAIN["patience"]):
                 break
     model.load_state_dict(best_state)
     model.eval()
