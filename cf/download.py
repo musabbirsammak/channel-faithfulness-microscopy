@@ -6,7 +6,7 @@
 
 Each cache: X.npy (N, C, H, W), y.npy, groups.npy, meta.json (channel and class names, truth).
 """
-import argparse, io, json, re, sys, zipfile
+import argparse, io, json, os, re, sys, zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from .config import DATA, IMG
 CHUNK = 1 << 22
 
 
-def fetch(url, dest):
+def fetch(url, dest, headers=None):
     dest = Path(dest)
     if dest.exists() and dest.stat().st_size > 0:
         print(f"  have {dest.name} ({dest.stat().st_size / 1e9:.2f} GB)", flush=True)
@@ -26,7 +26,7 @@ def fetch(url, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     done = part.stat().st_size if part.exists() else 0
-    headers = {"Range": f"bytes={done}-"} if done else {}
+    headers = dict(headers or {}, **({"Range": f"bytes={done}-"} if done else {}))
     print(f"  downloading {url}", flush=True)
     with requests.get(url, stream=True, timeout=120, headers=headers, allow_redirects=True) as r:
         r.raise_for_status()
@@ -87,6 +87,14 @@ def bbbc048(local=None):
     from PIL import Image
     z = Path(local[0]) if local else fetch("https://data.broadinstitute.org/bbbc/BBBC048/BBBC048v1.zip",
                                             DATA / "raw" / "BBBC048v1.zip")
+    with zipfile.ZipFile(z) as outer:                 # the images sit in CellCycle.zip inside the download
+        inner = [n for n in outer.namelist() if n.endswith("CellCycle.zip")]
+        if inner:
+            dest = DATA / "raw" / "CellCycle.zip"
+            if not dest.exists():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(outer.read(inner[0]))
+            z = dest
     size = IMG["bbbc048"]
     cells = defaultdict(dict)
     with zipfile.ZipFile(z) as zf:
@@ -110,9 +118,10 @@ def bbbc048(local=None):
     roles = infer_bbbc048_roles(X, y, names)
     save("bbbc048", X, y, np.zeros(len(y)), dict(
         channels=names, classes=["G1", "S", "G2", "Mitosis"], groups=["all"], channel_roles=roles,
-        truth={"important": [roles.get("PI"), roles.get("MPM2")],
-               "source": "Eulenberg 2017: labels were set from the PI (DNA) and MPM2 (mitosis) stains; "
-                         "which file channel is which was inferred from intensities (see channel_roles)"}))
+        truth={"important": [r for r in (roles.get("PI"), roles.get("MPM2")) if r],
+               "source": "Eulenberg 2017: labels were set from the PI (DNA) and MPM2 (mitosis) stains; the public "
+                         "release holds PI but not MPM2. Which file channel is which was inferred from "
+                         "intensities (see channel_roles)"}))
 
 
 def infer_bbbc048_roles(X, y, names):
@@ -125,8 +134,9 @@ def infer_bbbc048_roles(X, y, names):
     roles, left = {}, list(range(len(names)))
     bf = int(np.argmax(border)); roles["Brightfield"] = names[bf]; left.remove(bf)
     pi = max(left, key=lambda c: mean(2, c) / mean(0, c)); roles["PI"] = names[pi]; left.remove(pi)
-    mpm2 = max(left, key=lambda c: mean(3, c) / Xf[y < 3, c].mean()); roles["MPM2"] = names[mpm2]; left.remove(mpm2)
-    if left:
+    if len(left) >= 2:                                 # 4-channel export: MPM2 rises in mitosis
+        mpm2 = max(left, key=lambda c: mean(3, c) / Xf[y < 3, c].mean()); roles["MPM2"] = names[mpm2]; left.remove(mpm2)
+    if left:                                           # the public release has 3 channels: BF, darkfield, PI
         roles["Darkfield"] = names[left[0]]
     stats = {names[c]: {"G1": float(mean(0, c)), "G2": float(mean(2, c)), "Mitosis": float(mean(3, c)),
                         "border": float(border[c])} for c in range(len(names))}
@@ -140,11 +150,21 @@ def infer_bbbc048_roles(X, y, names):
 SYN_CH = ["Brightfield", "Antibody", "CD18", "F-Actin", "MHCII", "CD3", "P-CD3zeta", "Live-Dead"]
 
 
+def dryad_headers():
+    """Dryad serves file downloads through its API only to accounts with a token (anonymous: HTTP 401).
+    Set DRYAD_TOKEN to a token from your Dryad API account before running the synapse step."""
+    tok = os.environ.get("DRYAD_TOKEN")
+    if not tok:
+        print("  DRYAD_TOKEN is not set: Dryad will refuse the file downloads (HTTP 401)", flush=True)
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
+
 def dryad_zips():
     api = "https://datadryad.org"
-    ds = requests.get(f"{api}/api/v2/datasets/doi%3A10.5061%2Fdryad.ht76hdrk7", timeout=60).json()
+    h = dryad_headers()
+    ds = requests.get(f"{api}/api/v2/datasets/doi%3A10.5061%2Fdryad.ht76hdrk7", headers=h, timeout=60).json()
     ver = ds["_links"]["stash:version"]["href"]
-    files = requests.get(api + ver + "/files", timeout=60).json()["_embedded"]["stash:files"]
+    files = requests.get(api + ver + "/files", headers=h, timeout=60).json()["_embedded"]["stash:files"]
     return [(f["path"], api + f["_links"]["stash:download"]["href"]) for f in files if f["path"].endswith(".zip")]
 
 
@@ -161,7 +181,7 @@ def synapse(local=None):
         if name in done:
             print(f"  {name}: already processed", flush=True)
             continue
-        zpath = Path(url) if local else fetch(url, raw / name)
+        zpath = Path(url) if local else fetch(url, raw / name, headers=dryad_headers())
         imgs, labels, donors, n_all = [], [], [], 0
         with zipfile.ZipFile(zpath) as zf:
             for m in zf.namelist():
