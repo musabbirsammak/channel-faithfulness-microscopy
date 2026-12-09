@@ -5,8 +5,8 @@ Post-hoc explanation methods, such as gradient attributions, perturbation scores
 ## The problem
 
 A multichannel microscopy image stores one stain per channel. In the BBBC048 cell-cycle data, for
-example, each cell has 4 channels: brightfield, darkfield, PI (a DNA stain) and MPM2 (a mitosis
-marker). A classifier sees all 4 at once. To find out which channel it used, researchers run an
+example, each cell in the public release has 3 channels: brightfield, darkfield and PI (a DNA
+stain). A classifier sees all 3 at once. To find out which channel it used, researchers run an
 explanation method such as Integrated Gradients, add up the attribution in each channel, and rank
 the channels.
 
@@ -24,14 +24,15 @@ For each trained model we measure each channel's real effect directly, in three 
 - **Remove-and-retrain:** retrain ResNet18 without the channel (3 seeds) and measure the drop.
 
 We then check whether 8 attribution methods and 3 attention scores give the same ranking. We do
-this on 3 public datasets (2, 4 and 8 channels), 3 architectures and 5 random seeds.
+this on 3 public datasets (2, 3 and 8 channels), 3 architectures and 5 random seeds.
 
 Three tests have a known right answer:
 
 1. **Planted signals.** Synthetic spots are added to one chosen BBBC048 channel and carry the only
    information about new random labels. A correct method ranks that channel first.
-2. **Label-defining stains.** BBBC048's cell-cycle labels were created from the PI and MPM2
-   channels, so those two should rank highest.
+2. **Label-defining stain.** BBBC048's cell-cycle labels were created from PI and an MPM2 stain
+   that is not in the public release, so PI is expected to rank highest. This is a weaker test
+   than the planted signals: the released 8-bit images keep only part of PI's DNA-content signal.
 3. **Empty channels.** In the synapse data, the antibody and live/dead channels carry no
    information about the 9 classes, so they should rank last.
 
@@ -46,14 +47,19 @@ All three are public and download automatically.
 | Dataset | Channels | Cells and classes | Image size | Source | Licence |
 |---|---|---|---|---|---|
 | Apoptosis (Kranich et al. 2020) | 2: brightfield, MFG-E8-eGFP | 15,311: apoptotic 8,884, EV-bound live 6,427 | 32×32 | [theislab/dali](https://github.com/theislab/dali) | none stated |
-| BBBC048 Jurkat cell cycle (Eulenberg et al. 2017) | 4: brightfield, darkfield, PI, MPM2 | 32,266: G1 14,333, S 8,616, G2 8,601, mitosis 716 | 55×55, padded to 64 | [Broad BBBC](https://bbbc.broadinstitute.org/BBBC048) | CC BY-NC-SA 3.0 |
+| BBBC048 Jurkat cell cycle (Eulenberg et al. 2017) | 3: brightfield, darkfield, PI | 32,266: G1 14,333, S 8,616, G2 8,601, mitosis 716 | 55×55, padded to 64 | [Broad BBBC](https://bbbc.broadinstitute.org/BBBC048) | CC BY-NC-SA 3.0 |
 | Synapse formation (Essig et al.) | 8: BF, Ab, CD18, F-actin, MHCII, CD3, P-CD3ζ, live/dead | 5,221 labelled; 9 classes of 493–665; 9 donors | variable, padded or cropped to 128 | [Dryad](https://doi.org/10.5061/dryad.ht76hdrk7) | CC0 |
 
 - **BBBC048:** the four mitotic phases (606, 68, 27 and 15 cells) are merged into one class.
-  Which file channel is PI and which is MPM2 is inferred from intensities (PI doubles from G1 to
-  G2; MPM2 rises in mitosis), and the guess is saved in `meta.json`.
+  The images sit in `CellCycle.zip` inside the download, one JPEG per channel (`Ch3`, `Ch4`,
+  `Ch6`). Which is which is inferred from intensities (brightfield has the brightest border; PI has
+  the largest G2/G1 intensity ratio) and saved in `meta.json`: Ch3 brightfield, Ch4 PI,
+  Ch6 darkfield. In the released JPEGs, G2 cells are only about 1.3 times brighter than G1 in PI,
+  not the 2 times their DNA content implies.
 - **Synapse:** the 5,221 labelled cells are spread across four zips of 19.6–42.7 GB. The pipeline
-  downloads one zip at a time, keeps the labelled cells (about 1.4 GB) and deletes the zip.
+  downloads one zip at a time, keeps the labelled cells (about 1.4 GB) and deletes the zip. Dryad
+  serves file downloads through its API only to accounts with a token: set `DRYAD_TOKEN` before the
+  run, or use `SKIP_SYNAPSE=1`.
 - **Apoptosis:** cells come from bone marrow (9,788) and spleen (5,523), with different class mixes.
 
 ## Methods
@@ -93,7 +99,7 @@ averaged over cells.
 | Attention: CLS attention per channel in the last layer, the mean over layers, and attention rollout | channel-adaptive ViT |
 
 ### Sanity checks
-Seed 0 of each dataset and architecture is repeated with random weights and with shuffled training labels.
+Seed 0 of each dataset and architecture is repeated with random weights and with shuffled training and validation labels.
 
 ### Planted signals
 - 6,000 BBBC048 cells receive new balanced random labels. Class 1 gets 3 Gaussian spots in the last channel.
@@ -111,8 +117,8 @@ Seed 0 of each dataset and architecture is repeated with random weights and with
 - ResNet18 rankings are compared with PXPermute's published per-fold results.
 
 ### Scale
-168 trainings in total: 45 main (3 datasets × 3 architectures × 5 seeds), 9 shuffled-label,
-42 remove-and-retrain and 72 planted-signal.
+165 trainings in total: 45 main (3 datasets × 3 architectures × 5 seeds), 9 shuffled-label,
+39 remove-and-retrain and 72 planted-signal.
 
 ## Quick start
 
