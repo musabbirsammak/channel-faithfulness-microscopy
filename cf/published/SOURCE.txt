@@ -1,0 +1,3 @@
+Per-fold channel importance published by PXPermute (Shetab Boushehri et al. 2024, Cell Reports Methods,
+doi:10.1016/j.crmeth.2024.100715), copied from github.com/marrlab/pxpermute (MIT License, Copyright (c) 2022 Marr Lab).
+Apoptosis: Ch0 = brightfield, Ch1 = fluorescence.
