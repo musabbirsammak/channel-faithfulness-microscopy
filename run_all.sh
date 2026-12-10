@@ -42,6 +42,9 @@ if [ -f "$CF_ROOT/data/synapse/meta.json" ]; then
   python -m cf.run --datasets synapse 2>&1 | tee -a "$L/run_synapse.log"
 fi
 
+echo "== $(date) follow-up checks: IG/DeepLift baselines, aggregation (ResNet18)"
+python -m cf.followup 2>&1 | tee -a "$L/followup.log"
+
 echo "== $(date) analysis"
 python -m cf.analyze 2>&1 | tee -a "$L/analyze.log"
 echo "== $(date) statistics and paper figures"
