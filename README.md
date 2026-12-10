@@ -141,6 +141,7 @@ Set `SKIP_SYNAPSE=1` to leave out the synapse download. All settings are in `cf/
 
 | Path | Contents |
 |---|---|
+| `results/FOLLOWUP.md` | Follow-up checks: IG/DeepLift baseline sensitivity and three ways of summing attributions (ResNet18) |
 | `results/STATS.md` | Main results with confidence intervals and tests |
 | `results/REPORT.md` | Accuracy, agreement, known-truth, sanity and planted-signal summaries |
 | `results/figures_paper/` | 4 figures at journal page width (7.2 in, 400 dpi) |
@@ -162,6 +163,7 @@ cf/planted.py     planted-signal generator
 cf/run.py         experiment runner with resume
 cf/analyze.py     tables and summary figures
 cf/stats.py       bootstrap statistics and paper figures
+cf/followup.py    follow-up checks: attribution baselines and aggregation (ResNet18)
 cf/published/     PXPermute's published results, for comparison
 run_all.sh        one command for the whole pipeline
 ```
