@@ -151,11 +151,20 @@ SYN_CH = ["Brightfield", "Antibody", "CD18", "F-Actin", "MHCII", "CD3", "P-CD3ze
 
 
 def dryad_headers():
-    """Dryad serves file downloads through its API only to accounts with a token (anonymous: HTTP 401).
-    Set DRYAD_TOKEN to a token from your Dryad API account before running the synapse step."""
+    """Dryad serves file downloads through its API only to API accounts (anonymous: HTTP 401).
+    Tokens last 10 hours, so with DRYAD_CLIENT_ID and DRYAD_CLIENT_SECRET set (from 'Create a Dryad
+    API account' on your Dryad My account page) a fresh token is fetched for every zip.
+    DRYAD_TOKEN alone also works, until it expires."""
+    cid, secret = os.environ.get("DRYAD_CLIENT_ID"), os.environ.get("DRYAD_CLIENT_SECRET")
     tok = os.environ.get("DRYAD_TOKEN")
+    if cid and secret:
+        r = requests.post("https://datadryad.org/oauth/token", timeout=60,
+                          data={"client_id": cid, "client_secret": secret, "grant_type": "client_credentials"})
+        r.raise_for_status()
+        tok = r.json()["access_token"]
+        print("  got a fresh Dryad token", flush=True)
     if not tok:
-        print("  DRYAD_TOKEN is not set: Dryad will refuse the file downloads (HTTP 401)", flush=True)
+        print("  no Dryad credentials set: Dryad will refuse the file downloads (HTTP 401)", flush=True)
     return {"Authorization": f"Bearer {tok}"} if tok else {}
 
 
