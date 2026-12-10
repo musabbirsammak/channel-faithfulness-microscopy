@@ -5,7 +5,8 @@
 2. Aggregation: every attribution map summarised three ways
    (share of absolute attribution, signed sum, PXPermute-style median of pixel values).
 
-Each model is retrained with the main settings, so its permutation reference is recomputed too.
+The trained ResNet18 models of the main run are reused when results/models holds them; otherwise a model is
+retrained with the main settings. The permutation reference is recomputed on the same model.
     python -m cf.followup            # runs what is missing, then writes results/FOLLOWUP.md
 """
 import json, math, warnings
@@ -19,6 +20,7 @@ from torchvision.transforms.functional import gaussian_blur
 from . import explain
 from .config import ATTR_BATCH, IG_STEPS, RESULTS, SEEDS
 from .data import available, prepare
+from .models import build
 from .train import DEV, scores, train_model
 
 warnings.filterwarnings("ignore", message=".*constant.*")
@@ -99,7 +101,15 @@ def run():
             f = OUT / f"{name}__resnet18__s{seed}.json"
             if f.exists():
                 continue
-            model, tr = train_model("resnet18", d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, seed)
+            saved = RESULTS / "models" / f"{name}__resnet18__s{seed}__trained.pt"
+            if saved.exists():                                   # the main run's own model
+                model = build("resnet18", d.C, d.S, d.n_classes, pretrained=False).to(DEV)
+                model.load_state_dict(torch.load(saved, map_location=DEV))
+                model.eval()
+                tr = {"source": "main run model"}
+            else:
+                model, tr = train_model("resnet18", d.Xtr, d.ytr, d.Xva, d.yva, d.n_classes, seed)
+                tr["source"] = "retrained"
             base, refs = explain.reference_importance(model, d.Xte, d.yte, d.C)
             methods, errors = attribute_all(model, d)
             rec = dict(dataset=name, seed=seed, channels=d.channels, test=scores(model, d.Xte, d.yte),
@@ -126,7 +136,8 @@ def report():
                                  top1=float(np.argmax(v) == np.argmax(perm)), spearman=rho))
     T = pd.DataFrame(rows)
     T.to_csv(OUT / "followup_long.csv", index=False)
-    md = ["# Follow-up checks (ResNet18, retrained with the main settings)", "",
+    src = sorted({r["train"].get("source", "retrained") for r in recs})
+    md = ["# Follow-up checks (ResNet18)", "", "Models: " + ", ".join(src) + ".", "",
           "Accuracy (test macro-F1): " + "; ".join(
               f"{ds} {np.mean([r['test']['f1_macro'] for r in recs if r['dataset'] == ds]):.3f}"
               f" (n={sum(r['dataset'] == ds for r in recs)})" for ds in sorted({r['dataset'] for r in recs})), ""]
