@@ -137,10 +137,22 @@ nohup bash run_all.sh > run_all.log 2>&1 &
 
 Set `SKIP_SYNAPSE=1` to leave out the synapse download. All settings are in `cf/config.py`.
 
+### Checks that need no GPU
+With the main run's `results/` in place and the data downloaded (`python -m cf.download apoptosis` and `python -m cf.download bbbc048`):
+
+```bash
+python -m cf.check_channels   # BBBC048 channel identities
+python -m cf.loco_effects     # remove-and-retrain effect sizes and agreement
+python -m cf.magnitude        # input-magnitude control
+```
+
 ## Output
 
 | Path | Contents |
 |---|---|
+| `results/MAGNITUDE.md` | Input-magnitude control: share of sum \|x - baseline\| per channel against IG, DeepLift and Input×Gradient |
+| `results/LOCO.md` | Remove-and-retrain effect sizes per seed and every method's agreement with retraining |
+| `results/channel_check/` | BBBC048 channel identities: montage, integrated-signal histograms, statistics |
 | `results/FOLLOWUP.md` | Follow-up checks: IG/DeepLift baseline sensitivity and three ways of summing attributions (ResNet18) |
 | `results/STATS.md` | Main results with confidence intervals and tests |
 | `results/REPORT.md` | Accuracy, agreement, known-truth, sanity and planted-signal summaries |
@@ -164,6 +176,9 @@ cf/run.py         experiment runner with resume
 cf/analyze.py     tables and summary figures
 cf/stats.py       bootstrap statistics and paper figures
 cf/followup.py    follow-up checks: attribution baselines and aggregation (ResNet18)
+cf/magnitude.py   input-magnitude control for IG, DeepLift, Input×Gradient (no models, CPU)
+cf/loco_effects.py  remove-and-retrain effect sizes and agreement (reads results/runs only)
+cf/check_channels.py  BBBC048 channel identities (reads data/bbbc048 only)
 cf/published/     PXPermute's published results, for comparison
 run_all.sh        one command for the whole pipeline
 ```

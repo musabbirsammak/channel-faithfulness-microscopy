@@ -1,3 +1,5 @@
+torch>=2.0
+torchvision
 captum>=0.7
 h5py
 pandas
