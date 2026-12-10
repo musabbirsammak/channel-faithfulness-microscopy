@@ -177,6 +177,30 @@ def dryad_zips():
     return [(f["path"], api + f["_links"]["stash:download"]["href"]) for f in files if f["path"].endswith(".zip")]
 
 
+# PXPermute's labelled subset: these 9 classes, live cells, conditions without a therapeutic antibody.
+# The Dryad release also labels other categories (dead, out of focus, unknown, ...) and the antibody
+# conditions; keeping those would make the antibody and live/dead channels informative.
+SYN_CLASSES = ["B_cell", "T_cell", "T_cell_with_signaling", "T_cell_with_B_cell_fragments",
+               "B_T_cell_in_one_layer", "Synapses_without_signaling", "Synapses_with_signaling",
+               "No_cell_cell_interaction", "Multiplets"]
+
+
+def no_antibody(condition):
+    """-SEA / +SEA (superantigen) conditions; Teplizumab and the TCBs are therapeutic antibodies."""
+    c = condition.lower()
+    return "sea" in c and not any(k in c for k in ("tcb", "tepli"))
+
+
+def cell_meta(member):
+    """Experiment, donor and condition from data_path/Experiment_N/Donor_X/<condition>/<cell>.h5."""
+    parts = Path(member).parts
+    exp = next((p for p in parts if p.lower().startswith("experiment")), "unknown")
+    i = next((k for k, p in enumerate(parts) if p.lower().startswith("donor")), None)
+    donor = parts[i] if i is not None else "unknown"
+    cond = parts[i + 1] if i is not None and i + 1 < len(parts) - 1 else "unknown"
+    return exp, donor, cond
+
+
 def synapse(local=None):
     import h5py
     size = IMG["synapse"]
@@ -187,11 +211,11 @@ def synapse(local=None):
     sources = [(Path(p).name, p) for p in local] if local else dryad_zips()
     for name, url in sources:
         part_file = raw / f"{name}.labelled.npz"
-        if name in done:
+        if name in done and part_file.exists() and "conditions" in np.load(part_file).files:
             print(f"  {name}: already processed", flush=True)
             continue
         zpath = Path(url) if local else fetch(url, raw / name, headers=dryad_headers())
-        imgs, labels, donors, n_all = [], [], [], 0
+        imgs, labels, members, n_all = [], [], [], 0
         with zipfile.ZipFile(zpath) as zf:
             for m in zf.namelist():
                 if not m.endswith(".h5"):
@@ -207,25 +231,40 @@ def synapse(local=None):
                     img = np.moveaxis(img, 0, -1)
                 imgs.append(np.moveaxis(pad_crop(img[..., :len(SYN_CH)], size), -1, 0).astype(np.uint16))
                 labels.append(lab)
-                donors.append(next((p for p in Path(m).parts if p.lower().startswith("donor")), "unknown"))
+                members.append(m)
+        meta = [cell_meta(m) for m in members]
         np.savez(part_file, X=np.stack(imgs) if imgs else np.zeros((0, 8, size, size), np.uint16),
-                 labels=np.array(labels), donors=np.array(donors))
+                 labels=np.array(labels), members=np.array(members),
+                 experiments=np.array([e for e, _, _ in meta]), donors=np.array([d for _, d, _ in meta]),
+                 conditions=np.array([c for _, _, c in meta]))
         print(f"  {name}: {n_all} cells scanned, {len(labels)} labelled kept", flush=True)
         done[name] = len(labels)
         done_file.write_text(json.dumps(done))
         if not local:
             zpath.unlink()                       # free disk before the next 20-43 GB zip
     parts = [np.load(raw / f"{n}.labelled.npz") for n in done]
-    X = np.concatenate([p["X"] for p in parts])
-    labels = np.concatenate([p["labels"] for p in parts])
-    donors = np.concatenate([p["donors"] for p in parts])
-    classes = sorted(set(labels.tolist()))
+    cat = lambda k: np.concatenate([p[k] for p in parts])
+    labels, conds, donors = cat("labels"), cat("conditions"), cat("donors")
+    import pandas as pd
+    tab = pd.crosstab(pd.Series(labels, name="label"), pd.Series(conds, name="condition"), margins=True)
+    print("  all labelled cells, by label and condition:\n" + tab.to_string(), flush=True)
+    keep = np.array([l in SYN_CLASSES for l in labels]) & np.array([no_antibody(c) for c in conds])
+    print(f"  kept {keep.sum()} of {len(keep)} labelled cells (PXPermute's 9 classes, no-antibody conditions; "
+          f"PXPermute reports 5,221)", flush=True)
+    if keep.sum() == 0:
+        raise SystemExit("no cells matched the 9 classes and no-antibody conditions: check the table above "
+                         "(condition folder names) and adjust SYN_CLASSES / no_antibody()")
+    X = np.concatenate([p["X"] for p in parts])[keep]
+    labels, donors = labels[keep], donors[keep]
+    classes = [c for c in SYN_CLASSES if c in set(labels.tolist())]
     dlist = sorted(set(donors.tolist()))
     save("synapse", X, [classes.index(l) for l in labels], [dlist.index(d) for d in donors], dict(
         channels=SYN_CH, classes=classes, groups=dlist,
+        conditions_kept=sorted(set(conds[keep].tolist())), n_labelled_total=int(len(keep)),
         truth={"important": ["MHCII", "CD3", "P-CD3zeta"], "null": ["Antibody", "Live-Dead"],
-               "source": "Essig/Shetab Boushehri 2022; PXPermute 2024: Ab and live/dead carry no information "
-                         "in the labelled subset; MHCII, CD3, P-CD3zeta are the published top channels"}))
+               "source": "Essig/Shetab Boushehri 2022; PXPermute 2024: in the subset of live cells without "
+                         "antibody, Ab and live/dead carry no information; MHCII, CD3, P-CD3zeta are the "
+                         "published top channels"}))
 
 
 if __name__ == "__main__":
