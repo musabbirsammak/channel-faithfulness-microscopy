@@ -55,7 +55,9 @@ def main(n_show=4, seed=0):
     X = np.load(d / "X.npy")                                     # (N, C, 64, 64), uint8
     y = np.load(d / "y.npy")
     names, classes = meta["channels"], meta["classes"]
-    roles = {v: k for k, v in meta.get("channel_roles", {}).items()}
+    assigned = {k: v for k, v in meta.get("channel_roles", {}).items() if isinstance(v, str)}
+    roles = {v: k for k, v in assigned.items()}                  # channel name -> role
+    guess_stats = meta.get("channel_roles", {}).get("_stats", {})
     label = [f"{n} ({roles.get(n, '?')})" for n in names]
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -122,7 +124,10 @@ def main(n_show=4, seed=0):
     plt.close(fig)
 
     md = ["# BBBC048 channel identities", "",
-          f"Roles assigned by cf.download: {meta.get('channel_roles')}", "",
+          f"Roles assigned by cf.download: {assigned}", "",
+          "Statistics cf.download used for that guess (`border` = mean of the top and bottom 3 rows of the "
+          "64-px padded image; all 0 means brightfield was picked by default, not by the data):", "",
+          "```", json.dumps(guess_stats, indent=1), "```", "",
           "Statistics inside the real image area (padding excluded). Background = median of the 2-px image edge. "
           "`bright on dark`: 1 if the cell is brighter than its background (fluorescence, darkfield), "
           "0 if darker (brightfield).", "",
