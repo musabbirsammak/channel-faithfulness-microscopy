@@ -145,6 +145,13 @@ python -m cf.check_channels   # BBBC048 channel identities
 python -m cf.loco_effects     # remove-and-retrain effect sizes and agreement
 python -m cf.magnitude        # input-magnitude control
 python -m cf.figures          # paper figures → results/figures_tmlr/*.pdf
+python -m cf.review2          # second-review checks → results/REVIEW2.md
+```
+
+ResNet18 first-layer ablation (10 trainings; a GPU, or Apple's GPU with `CF_DEVICE=mps`):
+
+```bash
+python -m cf.init_ablation    # → results/INIT_ABLATION.md
 ```
 
 ## Output
@@ -181,6 +188,8 @@ cf/magnitude.py   input-magnitude control for IG, DeepLift, Input×Gradient (no 
 cf/loco_effects.py  remove-and-retrain effect sizes and agreement (reads results/runs only)
 cf/check_channels.py  BBBC048 channel identities (reads data/bbbc048 only)
 cf/figures.py     paper figures at TMLR size from results/ (after stats, loco_effects, magnitude)
+cf/review2.py     second-review checks: padding, top-two margin, retraining signal, mean-fill, suppressor
+cf/init_ablation.py  ResNet18 with independent first-layer filters and from scratch (BBBC048; GPU or CF_DEVICE=mps)
 cf/published/     PXPermute's published results, for comparison
 run_all.sh        one command for the whole pipeline
 ```
