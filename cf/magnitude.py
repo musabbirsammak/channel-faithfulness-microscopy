@@ -73,9 +73,10 @@ def control(d):
 def compare(ctrl, v, ch):
     ctrl, v = np.asarray(ctrl, float), np.asarray(v, float)
     rho = spearmanr(ctrl, v)[0] if len(ch) >= 3 and np.ptp(ctrl) > 0 and np.ptp(v) > 0 else np.nan
+    vp = np.clip(v, 0, None)                    # retraining drops can be negative; TV needs shares
     return dict(control_top=ch[int(np.argmax(ctrl))], method_top=ch[int(np.argmax(v))],
                 same_top=float(np.argmax(ctrl) == np.argmax(v)), spearman=rho,
-                tv=0.5 * float(np.abs(ctrl / ctrl.sum() - v / max(v.sum(), 1e-12)).sum()))
+                tv=0.5 * float(np.abs(ctrl / ctrl.sum() - vp / max(vp.sum(), 1e-12)).sum()))
 
 
 def loco_vectors(name):
