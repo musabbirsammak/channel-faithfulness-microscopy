@@ -144,6 +144,7 @@ With the main run's `results/` in place and the data downloaded (`python -m cf.d
 python -m cf.check_channels   # BBBC048 channel identities
 python -m cf.loco_effects     # remove-and-retrain effect sizes and agreement
 python -m cf.magnitude        # input-magnitude control
+python -m cf.figures          # paper figures → results/figures_tmlr/*.pdf
 ```
 
 ## Output
@@ -179,6 +180,7 @@ cf/followup.py    follow-up checks: attribution baselines and aggregation (ResNe
 cf/magnitude.py   input-magnitude control for IG, DeepLift, Input×Gradient (no models, CPU)
 cf/loco_effects.py  remove-and-retrain effect sizes and agreement (reads results/runs only)
 cf/check_channels.py  BBBC048 channel identities (reads data/bbbc048 only)
+cf/figures.py     paper figures at TMLR size from results/ (after stats, loco_effects, magnitude)
 cf/published/     PXPermute's published results, for comparison
 run_all.sh        one command for the whole pipeline
 ```
