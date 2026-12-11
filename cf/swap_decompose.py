@@ -17,7 +17,7 @@
 Restartable: each model's result goes to results/swap_decompose/<tag>.json and is skipped next time.
 Report: results/SWAP_DECOMPOSE.md.
 """
-import argparse, json, time, traceback
+import argparse, gc, json, time, traceback, warnings
 
 import numpy as np
 import pandas as pd
@@ -25,16 +25,27 @@ import torch
 from scipy.stats import spearmanr
 from sklearn.metrics import f1_score
 
-from .config import ATTR_BATCH, RESULTS
+from . import explain
+from .config import RESULTS
 from .data import available, prepare
 from .explain import captum_methods
 from .magnitude import check_same_cells
 from .models import build
 from .train import DEV, logits
 
+warnings.filterwarnings("ignore", category=UserWarning, module="captum")   # Captum's hook notices
 OUT = RESULTS / "swap_decompose"
 DATASETS = ["apoptosis", "bbbc048", "synapse"]
 DECOMP = ["IntegratedGradients", "DeepLift", "InputXGradient"]
+BATCH = 32                      # cells per attribution batch (IG runs BATCH x 4 path points at once)
+
+
+def free_memory():
+    gc.collect()
+    if DEV.type == "mps":
+        torch.mps.empty_cache()
+    elif DEV.type == "cuda":
+        torch.cuda.empty_cache()
 
 
 def load_model(r, d):
@@ -50,18 +61,22 @@ def load_model(r, d):
 def swap(model, X, y, C, repeats, seed=0):
     gen = torch.Generator().manual_seed(seed)
     yy = y.numpy()
-    f1 = lambda XX: f1_score(yy, logits(model, XX).argmax(1).numpy(), average="macro")
-    base = f1(X)
+    f1 = lambda p: f1_score(yy, p, average="macro")
+    base = f1(logits(model, X).argmax(1).numpy())
     out = []
-    n = len(X)
+    n, bs = len(X), 128
     for c in range(C):
         vals = []
         for _ in range(repeats):
             perm = torch.randperm(n, generator=gen)
             same = perm == torch.arange(n)
             perm[same] = (perm[same] + 1) % n                       # never a cell's own channel
-            Xs = X.clone(); Xs[:, c] = X[perm, c]
-            vals.append(base - f1(Xs))
+            pred = []
+            for s0 in range(0, n, bs):                              # batch by batch: no copy of the test set
+                xb = X[s0:s0 + bs].clone()
+                xb[:, c] = X[perm[s0:s0 + bs], c]
+                pred.append(logits(model, xb).argmax(1))
+            vals.append(base - f1(torch.cat(pred).numpy()))
         out.append(float(np.mean(vals)))
     return base, out
 
@@ -70,8 +85,8 @@ def decompose(model, X, y):
     meths = captum_methods(model)
     acc = {m: dict(kappa=[], w=[], share=[]) for m in DECOMP}
     sal = []
-    for s in range(0, len(X), ATTR_BATCH):
-        x, t = X[s:s + ATTR_BATCH].to(DEV).float(), y[s:s + ATTR_BATCH].to(DEV)
+    for s in range(0, len(X), BATCH):
+        x, t = X[s:s + BATCH].to(DEV).float(), y[s:s + BATCH].to(DEV)
         absx = x.abs().sum((2, 3)).cpu()                                 # |x - b| with b = 0
         kap = absx / absx.sum(1, keepdim=True).clamp(min=1e-12)
         for m in DECOMP:
@@ -94,6 +109,8 @@ def run(datasets, archs, repeats, do_swap, do_decomp):
             print(f"swap_decompose: skip {name} (not downloaded)", flush=True); continue
         d = prepare(name)
         check_same_cells(d)
+        d.Xtr, d.Xva = d.Xtr[:1].clone(), d.Xva[:1].clone()          # only the test set is needed: free the rest
+        free_memory()
         for p in sorted((RESULTS / "runs").glob(f"{name}__*__s*__trained.json")):
             r = json.loads(p.read_text())
             if r["arch"] not in archs:
@@ -119,7 +136,9 @@ def run(datasets, archs, repeats, do_swap, do_decomp):
             except Exception:
                 traceback.print_exc()
             del model
+            free_memory()
         del d
+        free_memory()
     report()
 
 
@@ -236,8 +255,11 @@ if __name__ == "__main__":
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--no-swap", action="store_true")
     ap.add_argument("--no-decompose", action="store_true")
+    ap.add_argument("--batch", type=int, default=BATCH, help="cells per attribution batch; lower it if memory runs out")
     ap.add_argument("--report", action="store_true", help="only write the report")
     a = ap.parse_args()
+    BATCH = a.batch
+    explain.ATTR_BATCH = a.batch            # captum_methods reads it for IG's internal batch
     print(f"device: {DEV}", flush=True)
     if a.report:
         report()
