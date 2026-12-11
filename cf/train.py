@@ -1,5 +1,5 @@
 """Training with class-weighted cross-entropy, early stopping on validation macro-F1."""
-import copy, math, time
+import copy, math, os, time
 
 import numpy as np
 import torch
@@ -10,7 +10,7 @@ from .config import TRAIN
 from .data import augment
 from .models import build
 
-DEV = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+DEV = torch.device(os.environ.get("CF_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))  # CF_DEVICE=mps on a Mac
 
 
 def autocast():
@@ -32,10 +32,12 @@ def scores(model, X, y):
     return {"f1_macro": float(f1_score(y.numpy(), p, average="macro")), "accuracy": float(accuracy_score(y.numpy(), p))}
 
 
-def train_model(arch, Xtr, ytr, Xva, yva, n_classes, seed, epochs=None, label_shuffle=False, patience=None):
+def train_model(arch, Xtr, ytr, Xva, yva, n_classes, seed, epochs=None, label_shuffle=False, patience=None,
+                pretrained=None, first_layer="shared"):
     torch.manual_seed(seed); np.random.seed(seed)
     C, S = Xtr.shape[1], Xtr.shape[-1]
-    model = build(arch, C, S, n_classes, TRAIN["pretrained_resnet"]).to(DEV)
+    pretrained = TRAIN["pretrained_resnet"] if pretrained is None else pretrained
+    model = build(arch, C, S, n_classes, pretrained, first_layer).to(DEV)
     if label_shuffle:
         ytr = ytr[torch.randperm(len(ytr), generator=torch.Generator().manual_seed(seed))]
         yva = yva[torch.randperm(len(yva), generator=torch.Generator().manual_seed(seed + 1))]  # no real labels in epoch choice

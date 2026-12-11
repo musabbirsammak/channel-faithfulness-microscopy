@@ -18,11 +18,14 @@ def _block_forward(self, x):            # BasicBlock without a reused, in-place 
     return self.relu2(out + identity)
 
 
-def make_resnet18(C, n_classes, pretrained=True):
+def make_resnet18(C, n_classes, pretrained=True, first_layer="shared"):
+    """first_layer: "shared" (every input channel gets the mean ImageNet RGB filter x 3/C; the main runs),
+    "independent" (ImageNet weights elsewhere, a randomly initialised first convolution). pretrained=False
+    trains the whole network from scratch."""
     m = resnet18(weights="IMAGENET1K_V1" if pretrained else None)
     w = m.conv1.weight.detach().mean(1, keepdim=True)
     m.conv1 = nn.Conv2d(C, 64, 7, 2, 3, bias=False)
-    if pretrained:
+    if pretrained and first_layer == "shared":
         with torch.no_grad():
             m.conv1.weight.copy_(w.repeat(1, C, 1, 1) * 3 / C)
     m.fc = nn.Linear(512, n_classes)
@@ -98,7 +101,7 @@ class ViT(nn.Module):
             b.attn.store, b.attn.attn = on, None
 
 
-def build(arch, C, S, n_classes, pretrained=True):
+def build(arch, C, S, n_classes, pretrained=True, first_layer="shared"):
     if arch == "resnet18":
-        return make_resnet18(C, n_classes, pretrained)
+        return make_resnet18(C, n_classes, pretrained, first_layer)
     return ViT(C, S, n_classes, arch == "cavit", **VIT)
