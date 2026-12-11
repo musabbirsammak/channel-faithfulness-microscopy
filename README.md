@@ -154,6 +154,12 @@ ResNet18 first-layer ablation (10 trainings; a GPU, or Apple's GPU with `CF_DEVI
 python -m cf.init_ablation    # → results/INIT_ABLATION.md
 ```
 
+Across-cell swap and decomposition (saved models in results/models; CPU works, CF_DEVICE=mps is faster):
+
+```bash
+python -m cf.swap_decompose   # → results/SWAP_DECOMPOSE.md
+```
+
 ## Output
 
 | Path | Contents |
@@ -190,6 +196,7 @@ cf/check_channels.py  BBBC048 channel identities (reads data/bbbc048 only)
 cf/figures.py     paper figures at TMLR size from results/ (after stats, loco_effects, magnitude)
 cf/review2.py     second-review checks: padding, top-two margin, retraining signal, mean-fill, suppressor
 cf/init_ablation.py  ResNet18 with independent first-layer filters and from scratch (BBBC048; GPU or CF_DEVICE=mps)
+cf/swap_decompose.py across-cell channel swap reference; input x gradient decomposition (needs results/models)
 cf/published/     PXPermute's published results, for comparison
 run_all.sh        one command for the whole pipeline
 ```
